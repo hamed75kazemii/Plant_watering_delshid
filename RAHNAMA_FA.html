@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>راهنمای کامل پروژه‌ی کنترلر آبیاری گیاه (STM32F103C8T6)</title>
+<style>
+  :root { --ink:#1c2420; --muted:#5d6b63; --line:#d9e0db; --bg:#f6f8f6; --card:#ffffff; --accent:#1f7a4d; --warn:#9a5b00; --warnbg:#fff6e0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: Vazirmatn, "Segoe UI", Tahoma, "Geeza Pro", "Noto Naskh Arabic", sans-serif; line-height:2; font-size:16px; }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 28px; line-height:1.6; margin: 0 0 4px; }
+  h2 { font-size: 21px; margin: 48px 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--accent); }
+  h3 { font-size: 17px; margin: 28px 0 8px; }
+  p { margin: 8px 0; }
+  .sub { color: var(--muted); margin-bottom: 24px; }
+  code, pre, .ltr { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; direction: ltr; unicode-bidi: embed; }
+  code { background:#eaf0ec; padding:1px 6px; border-radius:4px; font-size: 14px; }
+  pre { background:#17201b; color:#e6efe9; padding:14px 16px; border-radius:8px; overflow-x:auto; text-align:left; line-height:1.7; font-size:13.5px; }
+  pre code { background:none; padding:0; color:inherit; }
+  .tablewrap { overflow-x:auto; }
+  table { border-collapse: collapse; width:100%; background:var(--card); margin: 10px 0; }
+  th, td { border:1px solid var(--line); padding:8px 12px; text-align:right; vertical-align:top; }
+  th { background:#e9f2ec; }
+  .note { background:var(--warnbg); border-right:4px solid var(--warn); padding:10px 14px; border-radius:6px; margin:14px 0; }
+  .ok { background:#e9f6ee; border-right:4px solid var(--accent); padding:10px 14px; border-radius:6px; margin:14px 0; }
+  ol, ul { padding-right: 24px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  nav { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 18px; }
+  nav a { color: var(--accent); text-decoration:none; }
+  nav ol { columns: 2; margin:0; }
+  @media (max-width:600px){ nav ol { columns:1; } }
+  @media print { body { background:#fff; } pre { white-space: pre-wrap; } h2 { break-after: avoid; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>راهنمای کامل پروژه‌ی کنترلر آبیاری گیاه</h1>
+<p class="sub">برد Blue Pill (تراشه‌ی <span class="ltr">STM32F103C8T6</span>) · ساعت <span class="ltr">DS1307</span> · رله و پمپ ۱۲ ولت · نام پروژه: <span class="ltr">Plant_watering_delshid</span></p>
+
+<nav>
+<ol>
+  <li><a href="#s1">این دستگاه چه کار می‌کند</a></li>
+  <li><a href="#s2">قطعات و سیم‌بندی</a></li>
+  <li><a href="#s3">اجرا در STM32CubeIDE</a></li>
+  <li><a href="#s4">اولین تست روی برد</a></li>
+  <li><a href="#s5">تغییر روز، ساعت و مدت آبیاری</a></li>
+  <li><a href="#s6">بقیه‌ی تنظیمات</a></li>
+  <li><a href="#s7">ساعت RTC چطور تنظیم می‌شود</a></li>
+  <li><a href="#s8">معنی چراغ LED و عیب‌یابی</a></li>
+  <li><a href="#s9">ساختار کد</a></li>
+  <li><a href="#s10">اضافه‌کردن قابلیت جدید</a></li>
+  <li><a href="#s11">اجرا در VS Code (اختیاری)</a></li>
+  <li><a href="#s12">چه چیزی تست شده و چه چیزی نه</a></li>
+</ol>
+</nav>
+
+<h2 id="s1">۱. این دستگاه چه کار می‌کند</h2>
+<ul>
+  <li><b>آبیاری زمان‌بندی‌شده:</b> در روزها و ساعت‌هایی که در یک جدول نوشته می‌شود، پمپ برای مدت مشخص روشن می‌شود. ساعت از ماژول RTC خوانده می‌شود و با قطع برق هم (به کمک باتری ماژول) از دست نمی‌رود.</li>
+  <li><b>دکمه‌ی تست:</b> یک بار فشار، پمپ را ۱۰ ثانیه روشن می‌کند. فشار دوباره آن را فوراً خاموش می‌کند. همین دکمه آبیاری زمان‌بندی‌شده‌ی در حال اجرا را هم لغو می‌کند.</li>
+  <li><b>ایمنی:</b>
+    <ul>
+      <li>مدت روشن‌بودن پمپ با تایمر داخلی میکرو سنجیده می‌شود، نه با RTC؛ پس اگر RTC وسط کار قطع شود پمپ باز هم سر وقت خاموش می‌شود.</li>
+      <li>یک سقف زمانی (پیش‌فرض ۳۰ دقیقه) برای هر بار روشن‌شدن وجود دارد.</li>
+      <li>اگر RTC جواب ندهد یا ساعتش معتبر نباشد، آبیاری خودکار انجام نمی‌شود؛ دکمه‌ی تست همچنان کار می‌کند.</li>
+      <li>watchdog فعال است: اگر برنامه قفل کند میکرو ریست می‌شود.</li>
+    </ul>
+  </li>
+  <li><b>چراغ وضعیت:</b> LED روی برد (PC13) حالت دستگاه را نشان می‌دهد (بخش ۸).</li>
+</ul>
+<p>کد bare-metal است: فقط CMSIS، بدون HAL و بدون RTOS.</p>
+
+<h2 id="s2">۲. قطعات و سیم‌بندی</h2>
+<p>قطعات: برد Blue Pill، ماژول رله‌ی ۵ ولت، مبدل کاهنده‌ی <span class="ltr">LM2596</span> (۱۲ به ۵ ولت)، لول‌شیفتر با ترانزیستور <span class="ltr">BC547</span>، ماژول RTC مدل <span class="ltr">DS1307</span> (Tiny RTC)، دکمه‌ی فشاری، پمپ ۱۲ ولت.</p>
+<div class="tablewrap">
+<table>
+  <tr><th>پایه‌ی STM32</th><th>به کجا</th></tr>
+  <tr><td><span class="ltr">PA0</span></td><td>مقاومت 1k ← بیس BC547 ← ورودی IN ماژول رله</td></tr>
+  <tr><td><span class="ltr">PB0</span></td><td>دکمه‌ی تست ← GND (پول‌آپ داخلی فعال است؛ مقاومت بیرونی لازم نیست)</td></tr>
+  <tr><td><span class="ltr">PB6</span></td><td>SCL ماژول RTC</td></tr>
+  <tr><td><span class="ltr">PB7</span></td><td>SDA ماژول RTC</td></tr>
+  <tr><td><span class="ltr">5V</span> و <span class="ltr">GND</span></td><td>VCC و GND ماژول RTC</td></tr>
+  <tr><td><span class="ltr">PC13</span></td><td>LED روی خود برد</td></tr>
+</table>
+</div>
+<p>پایه‌های SQ و DS ماژول RTC به جایی وصل نمی‌شوند. مقاومت‌های پول‌آپ I2C روی خود ماژول هستند. ماژول DS1307 باید با ۵ ولت تغذیه شود؛ PB6 و PB7 تحمل ۵ ولت را دارند.</p>
+
+<div class="note">
+<b>دو نکته‌ی سخت‌افزاری مهم</b>
+<ol>
+  <li><b>قطبیت پمپ.</b> طبق شماتیک، طبقه‌ی BC547 سیگنال را معکوس می‌کند و ماژول رله با ورودی HIGH وصل می‌شود. یعنی پمپ وقتی روشن است که PA0 برابر LOW باشد، و کد همین‌طور تنظیم شده. اگر در تست دیدید برعکس است، بخش ۴ را ببینید.</li>
+  <li><b>پمپ موقع ریست و پروگرام‌کردن روشن می‌شود.</b> تا وقتی میکرو در ریست است PA0 شناور می‌ماند، BC547 خاموش است و ورودی رله با مقاومت 220Ω به ۵ ولت کشیده می‌شود؛ پس طبق شماتیک رله در این مدت وصل است. راه‌حل: یک مقاومت 4.7k بین PA0 و 3.3V. تا وقتی این مقاومت را نگذاشته‌اید، موقع پروگرام‌کردن پمپ را جدا کنید یا از آب بیرون نباشد.</li>
+</ol>
+</div>
+
+<h2 id="s3">۳. اجرا در STM32CubeIDE</h2>
+<p>پروژه یک پروژه‌ی آماده‌ی STM32CubeIDE است (فایل‌های <code>.project</code> و <code>.cproject</code> دارد) و نیازی به ساختن پروژه‌ی جدید یا STM32CubeMX نیست.</p>
+
+<h3>۳.۱ باز کردن پروژه</h3>
+<ol>
+  <li>STM32CubeIDE را باز کنید.</li>
+  <li>از منو: <span class="ltr">File → Import… → General → Existing Projects into Workspace → Next</span></li>
+  <li>در <span class="ltr">Select root directory</span> پوشه‌ی درونی <code>Plant_watering_delshid</code> را انتخاب کنید؛ همان پوشه‌ای که <code>.project</code> و <code>Src</code> و <code>Inc</code> داخلش است (نه پوشه‌ی بیرونی که عکس‌ها در آن هستند).</li>
+  <li>تیک <span class="ltr">Copy projects into workspace</span> را <b>نزنید</b> و <span class="ltr">Finish</span> را بزنید.</li>
+</ol>
+<p>اگر پروژه از قبل در Workspace بود، فقط روی نام پروژه راست‌کلیک و <span class="ltr">Refresh</span> (کلید F5) بزنید تا پوشه‌های جدید دیده شوند.</p>
+
+<h3>۳.۲ ساختن (Build)</h3>
+<ol>
+  <li>روی نام پروژه راست‌کلیک ← <span class="ltr">Clean Project</span></li>
+  <li>روی نام پروژه راست‌کلیک ← <span class="ltr">Build Project</span> (یا آیکون چکش).</li>
+  <li>در پنجره‌ی Console باید در پایان چیزی شبیه <span class="ltr">Build Finished. 0 errors, 0 warnings</span> ببینید.</li>
+</ol>
+<div class="note">
+<b>همیشه قبل از پروگرام‌کردن اول Clean و بعد Build بزنید.</b> ساعت RTC از «لحظه‌ی کامپایل» تنظیم می‌شود (بخش ۷). در STM32CubeIDE اگر Clean نکنید، فایلی که این زمان را نگه می‌دارد دوباره کامپایل نمی‌شود و ساعت قدیمی روی RTC می‌نشیند.
+</div>
+<p>هر فایل <code>.c</code> جدیدی که زیر <code>Src/</code> بگذارید خودکار در Build می‌آید. پوشه‌های <code>Tests</code>، <code>build</code> و <code>cmake</code> جزو Build این محیط نیستند و نباید به Source Location اضافه شوند.</p>
+
+<h3>۳.۳ پروگرام‌کردن (Flash)</h3>
+<ol>
+  <li>ST-Link را به برد وصل کنید: <span class="ltr">SWDIO → PA13</span>، <span class="ltr">SWCLK → PA14</span>، <span class="ltr">GND → GND</span> (و <span class="ltr">3.3V</span> اگر برد تغذیه‌ی جدا ندارد).</li>
+  <li>جامپر <span class="ltr">BOOT0</span> روی <span class="ltr">0</span> باشد.</li>
+  <li>بلافاصله بعد از Build: <span class="ltr">Run → Run As → STM32 C/C++ Application</span> (یا آیکون سبز Run). برای اجرای قدم‌به‌قدم، <span class="ltr">Debug As</span> را انتخاب کنید.</li>
+  <li>اگر پنجره‌ی تنظیمات باز شد، Debug probe را <span class="ltr">ST-LINK (ST-LINK GDB server)</span> و Interface را <span class="ltr">SWD</span> بگذارید و OK بزنید.</li>
+</ol>
+<p>راه دیگر: فایل <code>Debug/Plant_watering_delshid.elf</code> را با STM32CubeProgrammer روی برد بریزید.</p>
+<p>بعضی بردهای Blue Pill تراشه‌ی غیراصل دارند و STM32CubeIDE هنگام اتصال خطای شناسایی می‌دهد. در آن صورت با STM32CubeProgrammer پروگرام کنید یا در تنظیمات Debug، گزینه‌ی OpenOCD را امتحان کنید.</p>
+
+<h2 id="s4">۴. اولین تست روی برد</h2>
+<p>بار اول پمپ را وصل نکنید و فقط به LED برد و LED ماژول رله نگاه کنید.</p>
+<ol>
+  <li><b>چراغ وضعیت:</b> بعد از پروگرام، LED برد باید هر ۲ ثانیه یک چشمک کوتاه بزند. اگر الگوی دیگری دیدید، جدول بخش ۸ را ببینید.</li>
+  <li><b>دکمه‌ی تست:</b> دکمه را یک بار بزنید. رله باید وصل شود، LED برد ثابت روشن بماند و بعد از ۱۰ ثانیه هر دو خاموش شوند. دوباره بزنید و وسط کار یک بار دیگر بزنید؛ باید فوراً قطع شود.</li>
+  <li><b>قطبیت:</b> اگر رله در حالت عادی وصل است و با دکمه قطع می‌شود، قطبیت برعکس است. در فایل <code>Inc/config/board_config.h</code> این خط را
+<pre><code>#define BOARD_PUMP_ACTIVE_HIGH      0</code></pre>
+  به <code>1</code> تغییر دهید و دوباره Clean، Build و Flash کنید.</li>
+  <li><b>زمان‌بندی:</b> در <code>Src/config/watering_schedule.c</code> یک نوبت برای دو سه دقیقه‌ی بعد بنویسید، Clean + Build + Flash کنید و ببینید سر همان دقیقه رله وصل می‌شود.</li>
+  <li><b>ماندگاری ساعت:</b> برق برد را قطع و وصل کنید. LED باید دوباره چشمک عادی بزند (نه چشمک آهسته). این یعنی باتری RTC ساعت را نگه داشته است.</li>
+  <li>اگر همه درست بود، پمپ را وصل کنید و برنامه‌ی واقعی آبیاری را بنویسید.</li>
+</ol>
+
+<h2 id="s5">۵. تغییر روز، ساعت و مدت آبیاری</h2>
+<p>فقط فایل <code>Src/config/watering_schedule.c</code> را باز کنید. هر خط جدول یک نوبت آبیاری است:</p>
+<pre><code>const schedule_entry_t g_watering_schedule[] =
+{
+    /* days               hour  min  duration      */
+    { DAYS_EVERY_DAY,       7,    0,  SECONDS(20) },
+    { DAYS_EVERY_DAY,      19,    0,  SECONDS(20) },
+    { DAY_SAT | DAY_TUE,    6,   30,  MINUTES(2)  },
+};</code></pre>
+<p>معنی سه خط بالا: هر روز ساعت ۰۷:۰۰ به مدت ۲۰ ثانیه؛ هر روز ساعت ۱۹:۰۰ به مدت ۲۰ ثانیه؛ شنبه و سه‌شنبه ساعت ۰۶:۳۰ به مدت ۲ دقیقه.</p>
+<div class="tablewrap">
+<table>
+  <tr><th>ستون</th><th>مقدارهای مجاز</th></tr>
+  <tr><td>روزها</td><td><code>DAY_SAT</code> شنبه، <code>DAY_SUN</code> یکشنبه، <code>DAY_MON</code> دوشنبه، <code>DAY_TUE</code> سه‌شنبه، <code>DAY_WED</code> چهارشنبه، <code>DAY_THU</code> پنجشنبه، <code>DAY_FRI</code> جمعه. چند روز با علامت <code>|</code> ترکیب می‌شوند.<br>میان‌برها: <code>DAYS_EVERY_DAY</code> هر روز، <code>DAYS_EVEN</code> شنبه/دوشنبه/چهارشنبه، <code>DAYS_ODD</code> یکشنبه/سه‌شنبه/پنجشنبه.</td></tr>
+  <tr><td>ساعت</td><td>۰ تا ۲۳ (۲۴ ساعته)</td></tr>
+  <tr><td>دقیقه</td><td>۰ تا ۵۹</td></tr>
+  <tr><td>مدت</td><td><code>SECONDS(n)</code> یا <code>MINUTES(n)</code></td></tr>
+</table>
+</div>
+<ul>
+  <li>هر تعداد خط لازم است اضافه کنید؛ چند نوبت در یک روز مشکلی ندارد.</li>
+  <li>برنامه‌ی فعلی داخل فایل یک پیش‌فرض است (هر روز ۰۷:۰۰ و ۱۹:۰۰، هر بار ۲۰ ثانیه) و باید با برنامه‌ی واقعی جایگزین شود.</li>
+  <li>مدت هر نوبت نباید از سقف ایمنی (<code>CONFIG_WATERING_MAX_DURATION_S</code>، پیش‌فرض ۳۰ دقیقه) بیشتر باشد؛ اگر باشد در همان سقف قطع می‌شود.</li>
+  <li>اگر دستگاه وسط یک نوبت روشن شود، فقط باقی‌مانده‌ی همان نوبت را آب می‌دهد.</li>
+  <li>بعد از هر تغییر: Clean، Build، Flash.</li>
+</ul>
+
+<h2 id="s6">۶. بقیه‌ی تنظیمات</h2>
+<h3>فایل <span class="ltr">Inc/config/app_config.h</span> (رفتار برنامه)</h3>
+<div class="tablewrap">
+<table>
+  <tr><th>نام</th><th>پیش‌فرض</th><th>توضیح</th></tr>
+  <tr><td><code>CONFIG_MANUAL_WATERING_DURATION_S</code></td><td>۱۰ ثانیه</td><td>مدت روشن‌شدن پمپ با دکمه‌ی تست</td></tr>
+  <tr><td><code>CONFIG_WATERING_MAX_DURATION_S</code></td><td>۳۰ دقیقه</td><td>سقف ایمنی هر بار روشن‌بودن پمپ</td></tr>
+  <tr><td><code>CONFIG_BUTTON_DEBOUNCE_MS</code></td><td>۳۰ میلی‌ثانیه</td><td>زمان حذف لرزش دکمه</td></tr>
+  <tr><td><code>CONFIG_RTC_SYNC_FROM_BUILD_TIME</code></td><td>۱</td><td>تنظیم خودکار ساعت RTC از زمان Build (بخش ۷)؛ با ۰ خاموش می‌شود</td></tr>
+  <tr><td><code>CONFIG_RTC_BUILD_TIME_OFFSET_S</code></td><td>۱۰ ثانیه</td><td>جبران فاصله‌ی Build تا Flash</td></tr>
+  <tr><td><code>CONFIG_WATCHDOG_ENABLE</code></td><td>۱</td><td>فعال‌بودن watchdog</td></tr>
+  <tr><td><code>CONFIG_STATUS_LED_ENABLE</code></td><td>۱</td><td>نمایش وضعیت روی LED برد</td></tr>
+</table>
+</div>
+<h3>فایل <span class="ltr">Inc/config/board_config.h</span> (سخت‌افزار)</h3>
+<p>شماره‌ی پایه‌ی پمپ، دکمه، LED و I2C و قطبیت هر کدام. اگر سیم‌بندی عوض شد فقط همین فایل تغییر می‌کند. پایه‌های I2C1 در این میکرو ثابت‌اند (PB6 و PB7).</p>
+
+<h2 id="s7">۷. ساعت RTC چطور تنظیم می‌شود</h2>
+<p>لازم نیست ساعت را دستی وارد کنید. هر firmware جدید در اولین روشن‌شدن، ساعت RTC را روی <b>ساعت کامپیوتر در لحظه‌ی کامپایل</b> (به‌اضافه‌ی ۱۰ ثانیه) می‌گذارد. بعد از آن RTC با باتری خودش جلو می‌رود و با خاموش و روشن شدن دستگاه دیگر دست نمی‌خورد.</p>
+<ul>
+  <li>ساعت و تاریخ کامپیوتر باید درست باشد (وقت محلی).</li>
+  <li>در STM32CubeIDE حتماً <b>Clean و بعد Build</b> بزنید و بلافاصله Flash کنید. هر فاصله‌ای بین Build و Flash به همان اندازه ساعت را عقب می‌اندازد.</li>
+  <li>اگر باتری RTC خالی شود، دستگاه ساعت قدیمی را دوباره بار نمی‌کند: LED چشمک آهسته می‌زند و آبیاری خودکار متوقف می‌شود. باتری را عوض کنید و دوباره Clean + Build + Flash.</li>
+  <li>برای اینکه دستگاه بداند «این Build قبلاً ساعت را تنظیم کرده»، یک نشانه در آخرین صفحه‌ی Flash میکرو (آدرس <span class="ltr">0x0800FC00</span>) نگه می‌دارد. این صفحه در linker script از فضای برنامه کنار گذاشته شده است.</li>
+</ul>
+
+<h2 id="s8">۸. معنی چراغ LED و عیب‌یابی</h2>
+<div class="tablewrap">
+<table>
+  <tr><th>LED برد (PC13)</th><th>معنی</th><th>چه کار کنید</th></tr>
+  <tr><td>یک چشمک کوتاه هر ۲ ثانیه</td><td>همه‌چیز عادی است</td><td>هیچ</td></tr>
+  <tr><td>روشن ثابت</td><td>در حال آبیاری</td><td>هیچ</td></tr>
+  <tr><td>چشمک آهسته (۱ بار در ثانیه)</td><td>RTC جواب می‌دهد ولی ساعت معتبر ندارد</td><td>باتری ماژول RTC را بررسی کنید؛ بعد Clean + Build + Flash</td></tr>
+  <tr><td>چشمک سریع (۵ بار در ثانیه)</td><td>RTC روی I2C جواب نمی‌دهد</td><td>سیم‌های PB6→SCL و PB7→SDA، تغذیه‌ی ۵ ولت و GND ماژول را بررسی کنید</td></tr>
+  <tr><td>کاملاً خاموش یا کاملاً روشن بدون تغییر</td><td>برنامه اجرا نمی‌شود</td><td>BOOT0 روی 0 باشد؛ دوباره Flash کنید</td></tr>
+</table>
+</div>
+<div class="tablewrap">
+<table>
+  <tr><th>مشکل</th><th>علت محتمل</th></tr>
+  <tr><td>پمپ همیشه روشن است و موقع آبیاری خاموش می‌شود</td><td>قطبیت برعکس است: <code>BOARD_PUMP_ACTIVE_HIGH</code> را عوض کنید (بخش ۴)</td></tr>
+  <tr><td>پمپ موقع پروگرام‌کردن روشن می‌شود</td><td>رفتار مدار است، نه کد (بخش ۲، نکته‌ی دوم)</td></tr>
+  <tr><td>آبیاری در ساعت اشتباه انجام می‌شود</td><td>بدون Clean بیلد شده، یا بین Build و Flash فاصله افتاده، یا ساعت کامپیوتر غلط بوده</td></tr>
+  <tr><td>با روشن‌شدن پمپ، برد ریست می‌شود</td><td>افت ولتاژ تغذیه؛ خازن روی خروجی مبدل و سیم‌کشی جدای تغذیه‌ی پمپ کمک می‌کند</td></tr>
+  <tr><td>دکمه کار نمی‌کند</td><td>دکمه باید بین PB0 و GND باشد؛ اگر موقع روشن‌شدن فشرده بماند نادیده گرفته می‌شود تا یک بار رها شود</td></tr>
+  <tr><td>خطای Build درباره‌ی پیدا نشدن هدر</td><td>پوشه‌ی اشتباه import شده؛ پروژه را Refresh کنید و مطمئن شوید Include path شامل <code>Inc</code> است</td></tr>
+</table>
+</div>
+
+<h2 id="s9">۹. ساختار کد</h2>
+<p>کد لایه‌بندی شده و هر لایه فقط از لایه‌های پایین‌تر خودش استفاده می‌کند. مسیرها در <code>Inc/</code> (هدرها) و <code>Src/</code> (کدها) یکسان‌اند.</p>
+<div class="tablewrap">
+<table>
+  <tr><th>پوشه</th><th>نقش</th><th>فایل‌ها</th></tr>
+  <tr><td><code>config/</code></td><td>هر چیزی که قابل تنظیم است</td><td><code>watering_schedule.c</code>، <code>app_config.h</code>، <code>board_config.h</code></td></tr>
+  <tr><td><code>app/</code></td><td>منطق برنامه</td><td><code>app</code> (اتصال همه‌ی بخش‌ها)، <code>schedule</code> (جدول زمانی)، <code>watering</code> (کنترل پمپ)، <code>clock</code> (ساعت)، <code>status_led</code>، <code>build_info</code>، <code>nvstore</code></td></tr>
+  <tr><td><code>devices/</code></td><td>چیپ‌های بیرونی</td><td><code>ds1307</code></td></tr>
+  <tr><td><code>bsp/</code></td><td>همین برد</td><td><code>board</code> (پمپ، دکمه، LED)</td></tr>
+  <tr><td><code>drivers/</code></td><td>امکانات داخلی میکرو</td><td><code>gpio</code>، <code>i2c</code>، <code>flash</code>، <code>watchdog</code>، <code>timebase</code>، <code>system</code></td></tr>
+  <tr><td><code>lib/</code></td><td>کد مستقل از سخت‌افزار</td><td><code>datetime</code> (محاسبات تاریخ و ساعت)، <code>button</code> (حذف لرزش دکمه)</td></tr>
+</table>
+</div>
+<p>حلقه‌ی اصلی در <code>Src/main.c</code> است: کلاک، برد، تایمر ۱ میلی‌ثانیه‌ای، I2C و watchdog راه‌اندازی می‌شوند و بعد <code>app_process()</code> پشت سر هم صدا زده می‌شود. کلاک سیستم HSI داخلی ۸ مگاهرتز است.</p>
+<p>بقیه‌ی فایل‌های پوشه:</p>
+<ul>
+  <li><code>Drivers/</code> و <code>Startup/</code>: فایل‌های رسمی CMSIS و startup شرکت ST؛ دست نزنید.</li>
+  <li><code>STM32F103C8TX_FLASH.ld</code>: linker script.</li>
+  <li><code>Tests/</code>: تست‌های منطق برنامه که روی کامپیوتر اجرا می‌شوند.</li>
+  <li><code>CMakeLists.txt</code>، <code>CMakePresets.json</code>، <code>cmake/</code>: فقط برای Build در VS Code (بخش ۱۱).</li>
+  <li><code>Makefile</code> قدیمی با ساختار جدید کار نمی‌کند؛ نسخه‌ی درست <code>Makefile.new</code> است و فقط اگر با دستور <span class="ltr">make</span> بیلد می‌کنید باید جایگزین شود.</li>
+  <li><code>README.md</code>: خلاصه‌ی همین راهنما.</li>
+</ul>
+
+<h2 id="s10">۱۰. اضافه‌کردن قابلیت جدید</h2>
+<ul>
+  <li><b>نوبت آبیاری جدید:</b> یک خط در <code>watering_schedule.c</code>.</li>
+  <li><b>دکمه‌ی دوم:</b> پایه را در <code>board_config.h</code> و <code>board.c</code> تعریف کنید و یک <code>button_t</code> دیگر در <code>app.c</code> بسازید.</li>
+  <li><b>سنسور رطوبت خاک، شیر یا پمپ دوم، نمایشگر:</b> یک ماژول جدید بنویسید (درایور در <code>devices/</code> یا <code>drivers/</code>، منطق در <code>app/</code>) و تابع <code>…_process()</code> آن را در <code>app_process()</code> صدا بزنید. شرط «خاک خیس است، آب نده» یک <code>if</code> در تابع <code>handle_schedule()</code> داخل <code>app.c</code> است.</li>
+  <li><b>RTC دیگر (مثلاً DS3231):</b> فقط دو فراخوانی <code>ds1307_*</code> در <code>app/clock.c</code> عوض می‌شود.</li>
+  <li><b>تنظیم ساعت از بیرون (سریال یا منو):</b> تابع <code>clock_set()</code> آماده است.</li>
+</ul>
+<p>قاعده‌ی اصلی: هیچ تابعی نباید حلقه‌ی اصلی را معطل کند. از delay استفاده نکنید و زمان را با <code>timebase_millis()</code> بسنجید؛ وگرنه watchdog میکرو را ریست می‌کند.</p>
+
+<h2 id="s11">۱۱. اجرا در VS Code (اختیاری)</h2>
+<p>پروژه با اکستنشن «STM32CubeIDE for Visual Studio Code» هم ساخته می‌شود:</p>
+<ol>
+  <li>پوشه‌ی درونی <code>Plant_watering_delshid</code> را در VS Code باز و Trust کنید.</li>
+  <li>به پیام «Configure discovered CMake project as STM32Cube project» جواب Yes بدهید.</li>
+  <li>در صفحه‌ی Project Setup دستگاه <span class="ltr">STM32F103C8T6</span> و Toolchain برابر <span class="ltr">GCC</span> را انتخاب و Configure کنید. اگر نصب بسته‌ی کامپایلر را پرسید، Yes بزنید.</li>
+  <li>preset برابر <span class="ltr">Debug</span> را انتخاب و دکمه‌ی Build در نوار پایین را بزنید. خروجی‌ها در <code>build/Debug/</code> ساخته می‌شوند.</li>
+</ol>
+<p>در این محیط فایل زمان Build در هر بار Build خودکار دوباره کامپایل می‌شود و Clean لازم نیست.</p>
+
+<h2 id="s12">۱۲. چه چیزی تست شده و چه چیزی نه</h2>
+<div class="ok">
+<b>تست شده</b>
+<ul>
+  <li>Build در VS Code با preset برابر Debug: بدون خطا و بدون warning؛ مصرف Flash برابر ۶۲۴۸ بایت (حدود ۱۰٪) و RAM برابر ۱۶۳۲ بایت (حدود ۸٪).</li>
+  <li>تست‌های خودکار روی کامپیوتر (اجرا با <code>sh Tests/run_tests.sh</code>): محاسبات تاریخ و ساعت، جدول زمانی، حذف لرزش دکمه، درایور DS1307 با باس شبیه‌سازی‌شده، سرویس ساعت و کل رفتار آبیاری. همین تست جدول آبیاری را هم بررسی می‌کند و خط اشتباه را نشان می‌دهد.</li>
+</ul>
+</div>
+<div class="note">
+<b>تست نشده</b>
+<ul>
+  <li><b>هیچ‌چیز روی برد واقعی اجرا نشده است.</b> درایورهای I2C، Flash و watchdog فقط کامپایل شده‌اند. اولین روشن‌کردن را طبق بخش ۴ قدم‌به‌قدم انجام دهید.</li>
+  <li><b>Build در STM32CubeIDE امتحان نشده است.</b> تنظیمات پروژه (<code>.cproject</code>) دست‌نخورده مانده و پوشه‌های <code>Src</code> و <code>Inc</code> را با زیرپوشه‌هایشان می‌سازد، ولی اگر خطایی دیدید متن آن را نگه دارید.</li>
+  <li>قطبیت واقعی ماژول رله فقط از روی شماتیک نتیجه گرفته شده است.</li>
+</ul>
+</div>
+
+</main>
+</body>
+</html>
